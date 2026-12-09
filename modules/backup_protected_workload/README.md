@@ -166,6 +166,10 @@ Default: `null`
 
 The following outputs are exported:
 
+### <a name="output_inquire_filter"></a> [inquire\_filter](#output\_inquire\_filter)
+
+Description: The inquiry workload filter sent to Azure Backup when discovery is enabled.
+
 ### <a name="output_protected_item_ids"></a> [protected\_item\_ids](#output\_protected\_item\_ids)
 
 Description: A map of the protected item resource IDs, keyed by the `protected_databases` map key.
