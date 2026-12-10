@@ -765,8 +765,13 @@ run "workload_protected_item_addressing_and_body" {
   }
 
   assert {
-    condition     = module.backup_protected_workload["sqlvm1"].resource.body.properties.workloadType == "SQL"
-    error_message = "The protection container workload type should be SQL when protecting SQLDataBase items."
+    condition     = module.backup_protected_workload["sqlvm1"].resource.body.properties.workloadType == "SQLDataBase"
+    error_message = "The protection container workload type should be SQLDataBase when protecting SQLDataBase items."
+  }
+
+  assert {
+    condition     = module.backup_protected_workload["sqlvm1"].inquire_filter == "workloadType eq 'SQLDataBase'"
+    error_message = "The inquiry workload filter should use SQLDataBase."
   }
 
   assert {
