@@ -474,6 +474,35 @@ variable "immutability" {
   description = "(optional) Specify Immutability Setting of vault. Locked, Unlocked (default), Disabled"
 }
 
+variable "immutability_configuration" {
+  type = object({
+    type             = string
+    duration_in_days = optional(number)
+  })
+  default     = null
+  description = <<DESCRIPTION
+Immutability configuration of the vault. Azure rejects updates to a vault that already has an immutability configuration unless the request uses API version `2026-05-01` or later and repeats the configuration. Setting this variable, or setting `soft_delete_enabled` to `AlwaysON`, switches the vault to API version `2026-05-01` unless `resource_types.recoveryservices_vaults` is set. It is ignored when `immutability` is `Disabled`. When not set, `AsPerPolicy` is sent with API version `2026-05-01` or later. The following properties can be specified:
+
+- `type` - (Required) `AsPerPolicy` inherits the duration from the backup policy. `TimeBased` fixes the duration for the whole vault.
+- `duration_in_days` - (Optional) Required when `type` is `TimeBased` (30 to 36135). Must not be set when `type` is `AsPerPolicy`.
+
+The immutability duration of a vault cannot be reduced.
+DESCRIPTION
+
+  validation {
+    condition     = var.immutability_configuration == null ? true : contains(["AsPerPolicy", "TimeBased"], var.immutability_configuration.type)
+    error_message = "`immutability_configuration.type` must be `AsPerPolicy` or `TimeBased`."
+  }
+  validation {
+    condition = var.immutability_configuration == null ? true : (
+      var.immutability_configuration.type == "TimeBased"
+      ? var.immutability_configuration.duration_in_days != null && try(var.immutability_configuration.duration_in_days >= 30 && var.immutability_configuration.duration_in_days <= 36135, false)
+      : var.immutability_configuration.duration_in_days == null
+    )
+    error_message = "`immutability_configuration.duration_in_days` must be between 30 and 36135 when `type` is `TimeBased`, and must not be set when `type` is `AsPerPolicy`."
+  }
+}
+
 variable "lock" {
   type = object({
     name = optional(string, null)
@@ -619,7 +648,7 @@ variable "resource_types" {
     insights_diagnostic_settings                          = optional(string, "Microsoft.Insights/diagnosticSettings@2021-05-01-preview")
     network_private_endpoints                             = optional(string, "Microsoft.Network/privateEndpoints@2024-05-01")
     network_private_endpoints_private_dns_zone_groups     = optional(string, "Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-05-01")
-    recoveryservices_vaults                               = optional(string, "Microsoft.RecoveryServices/vaults@2024-10-01")
+    recoveryservices_vaults                               = optional(string)
     recoveryservices_vaults_backup_resource_guard_proxies = optional(string, "Microsoft.RecoveryServices/vaults/backupResourceGuardProxies@2023-02-01")
 
     recoveryservices_vaults_backup_fabrics_protection_containers_protected_items = optional(object({
@@ -637,7 +666,7 @@ variable "resource_types" {
   description = <<DESCRIPTION
 AzAPI resource types and API versions used by the module and the converted protection submodules.
 
-- `recoveryservices_vaults` - Resource type and API version for the Recovery Services vault.
+- `recoveryservices_vaults` - Resource type and API version for the Recovery Services vault. Defaults to `Microsoft.RecoveryServices/vaults@2024-10-01`, or `Microsoft.RecoveryServices/vaults@2026-05-01` when `immutability_configuration` is set or `soft_delete_enabled` is `AlwaysON`. Vaults that already have an immutability configuration require API version `2026-05-01` or later.
 - `insights_diagnostic_settings` - Resource type and API version for diagnostic settings.
 - `authorization_locks` - Resource type and API version for locks.
 - `authorization_role_assignments` - Resource type and API version for role assignments.
@@ -786,12 +815,23 @@ DESCRIPTION
 variable "soft_delete_enabled" {
   type        = string
   default     = "Enabled"
-  description = "(optional) Specify the soft delete state for the Recovery Services Vault. Possible values are `Enabled` (default), `Disabled`, and `AlwaysON`. `AlwaysON` enables always-on soft delete for both cloud and hybrid workloads and cannot be reverted to `Enabled` or `Disabled`. `AlwaysOn` is accepted as a deprecated alias for `AlwaysON`."
+  description = "(optional) Specify the soft delete state for the Recovery Services Vault. Possible values are `Enabled` (default), `Disabled`, and `AlwaysON`. `AlwaysON` enables always-on soft delete for both cloud and hybrid workloads, uses API version `2026-05-01` unless `resource_types.recoveryservices_vaults` is set, and cannot be reverted to `Enabled` or `Disabled`. `AlwaysOn` is accepted as a deprecated alias for `AlwaysON`."
   nullable    = false
 
   validation {
     condition     = contains(["Disabled", "Enabled", "AlwaysON", "AlwaysOn"], var.soft_delete_enabled)
     error_message = "soft_delete_enabled must be one of: Disabled, Enabled, AlwaysON."
+  }
+}
+
+variable "soft_delete_retention_period_in_days" {
+  type        = number
+  default     = null
+  description = "(optional) Specify the soft delete retention period in days for the Recovery Services Vault, from 14 to 180. When not set it is not sent, except with API version `2026-05-01` or later, which requires it and uses 14. It is not sent when `soft_delete_enabled` is `Disabled`."
+
+  validation {
+    condition     = var.soft_delete_retention_period_in_days == null ? true : (var.soft_delete_retention_period_in_days >= 14 && var.soft_delete_retention_period_in_days <= 180 && floor(var.soft_delete_retention_period_in_days) == var.soft_delete_retention_period_in_days)
+    error_message = "soft_delete_retention_period_in_days must be a whole number between 14 and 180."
   }
 }
 

@@ -344,6 +344,231 @@ run "soft_delete_invalid_value" {
 }
 
 # ---------------------------------------------------------------------------
+# run: default_api_version_keeps_legacy_body
+#
+# Azure only accepts new vaults with always-on soft delete from API version
+# 2025-08-01, so the default stays on 2024-10-01 and the request body keeps its
+# shape: no immutability configuration, no enhancedSecurityState, no retention.
+# ---------------------------------------------------------------------------
+run "default_api_version_keeps_legacy_body" {
+  command = apply
+
+  assert {
+    condition     = azapi_resource.this.type == "Microsoft.RecoveryServices/vaults@2024-10-01"
+    error_message = "The vault should default to API version 2024-10-01."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.immutabilitySettings.state == "Unlocked"
+    error_message = "Immutability should default to Unlocked."
+  }
+
+  assert {
+    condition     = !can(azapi_resource.this.body.properties.securitySettings.immutabilitySettings.configuration)
+    error_message = "The immutability configuration should not be sent with API version 2024-10-01."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.softDeleteSettings.softDeleteRetentionPeriodInDays == null
+    error_message = "The retention period should not be sent unless it is set or the API version requires it."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# run: immutability_configuration_uses_current_api_version
+#
+# An immutability configuration needs API version 2026-05-01. That version also
+# requires enhancedSecurityState and the soft delete retention period on updates.
+# ---------------------------------------------------------------------------
+run "immutability_configuration_uses_current_api_version" {
+  command = apply
+
+  variables {
+    immutability_configuration = {
+      type = "AsPerPolicy"
+    }
+  }
+
+  assert {
+    condition     = azapi_resource.this.type == "Microsoft.RecoveryServices/vaults@2026-05-01"
+    error_message = "Setting immutability_configuration should select API version 2026-05-01."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.immutabilitySettings.configuration.type == "AsPerPolicy"
+    error_message = "The configuration type should match var.immutability_configuration.type."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.immutabilitySettings.configuration.durationInDays == null
+    error_message = "AsPerPolicy must not send durationInDays."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.softDeleteSettings.enhancedSecurityState == "Enabled"
+    error_message = "enhancedSecurityState should mirror the soft delete state on API version 2026-05-01."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.softDeleteSettings.softDeleteRetentionPeriodInDays == 14
+    error_message = "The retention period should default to 14 days on API version 2026-05-01."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# run: always_on_soft_delete_uses_current_api_version
+#
+# Azure silently ignores always-on soft delete before API version 2025-08-01.
+# ---------------------------------------------------------------------------
+run "always_on_soft_delete_uses_current_api_version" {
+  command = apply
+
+  variables {
+    soft_delete_enabled = "AlwaysON"
+  }
+
+  assert {
+    condition     = azapi_resource.this.type == "Microsoft.RecoveryServices/vaults@2026-05-01"
+    error_message = "Always-on soft delete should select API version 2026-05-01."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.softDeleteSettings.softDeleteRetentionPeriodInDays == 14
+    error_message = "The retention period should be sent on API version 2026-05-01."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.immutabilitySettings.configuration.type == "AsPerPolicy"
+    error_message = "AsPerPolicy should be sent by default on API version 2026-05-01."
+  }
+}
+# ---------------------------------------------------------------------------
+# run: immutability_time_based_configuration
+# ---------------------------------------------------------------------------
+run "immutability_time_based_configuration" {
+  command = apply
+
+  variables {
+    immutability = "Locked"
+    immutability_configuration = {
+      type             = "TimeBased"
+      duration_in_days = 90
+    }
+    soft_delete_retention_period_in_days = 60
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.immutabilitySettings.state == "Locked"
+    error_message = "The immutability state should match var.immutability."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.immutabilitySettings.configuration.durationInDays == 90
+    error_message = "TimeBased should send durationInDays."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.softDeleteSettings.softDeleteRetentionPeriodInDays == 60
+    error_message = "The retention period should match var.soft_delete_retention_period_in_days."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# run: api_version_override_adds_immutability_configuration
+#
+# Callers that already override the vault API version to 2026-05-01 or later get
+# a request the API accepts without setting immutability_configuration.
+# ---------------------------------------------------------------------------
+run "api_version_override_adds_immutability_configuration" {
+  command = apply
+
+  variables {
+    resource_types = {
+      recoveryservices_vaults = "Microsoft.RecoveryServices/vaults@2026-11-01"
+    }
+  }
+
+  assert {
+    condition     = azapi_resource.this.type == "Microsoft.RecoveryServices/vaults@2026-11-01"
+    error_message = "The resource_types override should be used."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.immutabilitySettings.configuration.type == "AsPerPolicy"
+    error_message = "AsPerPolicy should be sent by default on API version 2026-05-01 or later."
+  }
+
+  assert {
+    condition     = azapi_resource.this.body.properties.securitySettings.softDeleteSettings.softDeleteRetentionPeriodInDays == 14
+    error_message = "The retention period should be sent on API version 2026-05-01 or later."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# run: immutability_disabled_omits_configuration
+#
+# The API rejects a configuration type or duration when immutability is Disabled.
+# ---------------------------------------------------------------------------
+run "immutability_disabled_omits_configuration" {
+  command = apply
+
+  variables {
+    immutability = "Disabled"
+    immutability_configuration = {
+      type = "AsPerPolicy"
+    }
+  }
+
+  assert {
+    condition     = !can(azapi_resource.this.body.properties.securitySettings.immutabilitySettings.configuration)
+    error_message = "No configuration should be sent when immutability is Disabled."
+  }
+}
+
+# ---------------------------------------------------------------------------
+# run: immutability_time_based_requires_duration
+# ---------------------------------------------------------------------------
+run "immutability_time_based_requires_duration" {
+  command = plan
+
+  variables {
+    immutability_configuration = {
+      type = "TimeBased"
+    }
+  }
+
+  expect_failures = [var.immutability_configuration]
+}
+
+# ---------------------------------------------------------------------------
+# run: immutability_as_per_policy_rejects_duration
+# ---------------------------------------------------------------------------
+run "immutability_as_per_policy_rejects_duration" {
+  command = plan
+
+  variables {
+    immutability_configuration = {
+      type             = "AsPerPolicy"
+      duration_in_days = 30
+    }
+  }
+
+  expect_failures = [var.immutability_configuration]
+}
+
+# ---------------------------------------------------------------------------
+# run: soft_delete_retention_period_out_of_range
+# ---------------------------------------------------------------------------
+run "soft_delete_retention_period_out_of_range" {
+  command = plan
+
+  variables {
+    soft_delete_retention_period_in_days = 13
+  }
+
+  expect_failures = [var.soft_delete_retention_period_in_days]
+}
+# ---------------------------------------------------------------------------
 # run: monitoring_alerts_defaults
 #
 # Replication and failover alerts default to "Disabled", job failure alerts to

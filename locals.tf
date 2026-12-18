@@ -45,9 +45,28 @@ locals {
 locals {
   soft_delete_always_on = contains(["AlwaysON", "AlwaysOn"], var.soft_delete_enabled)
   soft_delete_settings = {
-    softDeleteState       = local.soft_delete_always_on ? "AlwaysON" : var.soft_delete_enabled
-    enhancedSecurityState = local.soft_delete_always_on ? "AlwaysON" : null
+    softDeleteState                 = local.soft_delete_always_on ? "AlwaysON" : var.soft_delete_enabled
+    enhancedSecurityState           = local.soft_delete_always_on ? "AlwaysON" : (local.vault_requires_full_settings ? var.soft_delete_enabled : null)
+    softDeleteRetentionPeriodInDays = var.soft_delete_enabled == "Disabled" ? null : var.soft_delete_retention_period_in_days != null ? var.soft_delete_retention_period_in_days : (local.vault_requires_full_settings ? 14 : null)
   }
+}
+
+# API version 2026-05-01 adds the immutability configuration, which Azure requires on every update of a vault
+# that has one, and rejects updates that omit enhancedSecurityState or the soft delete retention period.
+# Always-on soft delete is silently ignored before API version 2025-08-01, so it also selects 2026-05-01.
+# Otherwise the default stays 2024-10-01 because Azure only accepts new vaults with soft delete Enabled
+# or Disabled before API version 2025-08-01.
+locals {
+  vault_resource_type = coalesce(
+    var.resource_types.recoveryservices_vaults,
+    var.immutability_configuration == null && !local.soft_delete_always_on ? "Microsoft.RecoveryServices/vaults@2024-10-01" : "Microsoft.RecoveryServices/vaults@2026-05-01"
+  )
+  vault_requires_full_settings = sort(["2026-05-01", split("@", local.vault_resource_type)[1]])[0] == "2026-05-01"
+  immutability_configuration = var.immutability == "Disabled" ? null : (
+    var.immutability_configuration != null ? var.immutability_configuration : (
+      local.vault_requires_full_settings ? { type = "AsPerPolicy", duration_in_days = null } : null
+    )
+  )
 }
 
 locals {
