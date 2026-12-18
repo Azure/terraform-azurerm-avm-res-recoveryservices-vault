@@ -25,7 +25,7 @@ locals {
   )
   # The inquiry (discovery) operation uses the container workload type rather than the protected item workload type.
   workload_types = {
-    SQLDataBase = "SQL"
+    SQLDataBase = "SQLDataBase"
   }
 }
 

@@ -71,12 +71,6 @@ object({
   })
 ```
 
-### <a name="input_location"></a> [location](#input\_location)
-
-Description: The Azure region for this module's resources or telemetry deployment.
-
-Type: `string`
-
 ## Optional Inputs
 
 The following input variables are optional (have default values):
@@ -108,6 +102,14 @@ object({
 ```
 
 Default: `{}`
+
+### <a name="input_location"></a> [location](#input\_location)
+
+Description: The Azure region for this module's resources or telemetry deployment.
+
+Type: `string`
+
+Default: `null`
 
 ### <a name="input_resource_types"></a> [resource\_types](#input\_resource\_types)
 
@@ -163,6 +165,10 @@ Default: `null`
 ## Outputs
 
 The following outputs are exported:
+
+### <a name="output_inquire_filter"></a> [inquire\_filter](#output\_inquire\_filter)
+
+Description: The inquiry workload filter sent to Azure Backup when discovery is enabled.
 
 ### <a name="output_protected_item_ids"></a> [protected\_item\_ids](#output\_protected\_item\_ids)
 
