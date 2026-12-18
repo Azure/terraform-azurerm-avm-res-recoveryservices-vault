@@ -57,9 +57,11 @@ locals {
 # Otherwise the default stays 2024-10-01 because Azure only accepts new vaults with soft delete Enabled
 # or Disabled before API version 2025-08-01.
 locals {
-  vault_resource_type = coalesce(
-    var.resource_types.recoveryservices_vaults,
-    var.immutability_configuration == null && !local.soft_delete_always_on ? "Microsoft.RecoveryServices/vaults@2024-10-01" : "Microsoft.RecoveryServices/vaults@2026-05-01"
+  vault_default_resource_type = "Microsoft.RecoveryServices/vaults@2024-10-01"
+  vault_resource_type = (
+    var.resource_types.recoveryservices_vaults == local.vault_default_resource_type && (var.immutability_configuration != null || local.soft_delete_always_on)
+    ? "Microsoft.RecoveryServices/vaults@2026-05-01"
+    : var.resource_types.recoveryservices_vaults
   )
   vault_requires_full_settings = sort(["2026-05-01", split("@", local.vault_resource_type)[1]])[0] == "2026-05-01"
   immutability_configuration = var.immutability == "Disabled" ? null : (
