@@ -573,6 +573,26 @@ Type: `string`
 
 Default: `"Unlocked"`
 
+### <a name="input_immutability_configuration"></a> [immutability\_configuration](#input\_immutability\_configuration)
+
+Description: Immutability configuration of the vault. Azure rejects updates to a vault that already has an immutability configuration unless the request uses API version `2026-05-01` or later and repeats the configuration. Setting this variable, or setting `soft_delete_enabled` to `AlwaysON`, switches the vault to API version `2026-05-01` unless `resource_types.recoveryservices_vaults` is changed from its default. It is ignored when `immutability` is `Disabled`. When not set, `AsPerPolicy` is sent with API version `2026-05-01` or later. The following properties can be specified:
+
+- `type` - (Required) `AsPerPolicy` inherits the duration from the backup policy. `TimeBased` fixes the duration for the whole vault.
+- `duration_in_days` - (Optional) Required when `type` is `TimeBased` (30 to 36135). Must not be set when `type` is `AsPerPolicy`.
+
+The immutability duration of a vault cannot be reduced.
+
+Type:
+
+```hcl
+object({
+    type             = string
+    duration_in_days = optional(number)
+  })
+```
+
+Default: `null`
+
 ### <a name="input_lock"></a> [lock](#input\_lock)
 
 Description: Controls the Resource Lock configuration for this resource. The following properties can be specified:
@@ -720,7 +740,7 @@ Default: `[]`
 
 Description: AzAPI resource types and API versions used by the module and the converted protection submodules.
 
-- `recoveryservices_vaults` - Resource type and API version for the Recovery Services vault.
+- `recoveryservices_vaults` - Resource type and API version for the Recovery Services vault. When the default is kept, `Microsoft.RecoveryServices/vaults@2026-05-01` is used instead if `immutability_configuration` is set or `soft_delete_enabled` is `AlwaysON`. Vaults that already have an immutability configuration require API version `2026-05-01` or later.
 - `insights_diagnostic_settings` - Resource type and API version for diagnostic settings.
 - `authorization_locks` - Resource type and API version for locks.
 - `authorization_role_assignments` - Resource type and API version for role assignments.
@@ -898,11 +918,19 @@ Default: `null`
 
 ### <a name="input_soft_delete_enabled"></a> [soft\_delete\_enabled](#input\_soft\_delete\_enabled)
 
-Description: (optional) Specify the soft delete state for the Recovery Services Vault. Possible values are `Enabled` (default), `Disabled`, and `AlwaysOn`. `AlwaysOn` enables always-on soft delete and cannot be reverted to `Enabled` or `Disabled`.
+Description: (optional) Specify the soft delete state for the Recovery Services Vault. Possible values are `Enabled` (default), `Disabled`, and `AlwaysON`. `AlwaysON` enables always-on soft delete for both cloud and hybrid workloads, uses API version `2026-05-01` unless `resource_types.recoveryservices_vaults` is changed from its default, and cannot be reverted to `Enabled` or `Disabled`. `AlwaysOn` is accepted as a deprecated alias for `AlwaysON`.
 
 Type: `string`
 
 Default: `"Enabled"`
+
+### <a name="input_soft_delete_retention_period_in_days"></a> [soft\_delete\_retention\_period\_in\_days](#input\_soft\_delete\_retention\_period\_in\_days)
+
+Description: (optional) Specify the soft delete retention period in days for the Recovery Services Vault, from 14 to 180. When not set it is not sent, except with API version `2026-05-01` or later, which requires it and uses 14. It is not sent when `soft_delete_enabled` is `Disabled`.
+
+Type: `number`
+
+Default: `null`
 
 ### <a name="input_storage_mode_type"></a> [storage\_mode\_type](#input\_storage\_mode\_type)
 

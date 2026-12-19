@@ -12,7 +12,7 @@ resource "azapi_resource" "this" {
   location  = var.location
   name      = var.name
   parent_id = "/subscriptions/${data.azapi_client_config.current.subscription_id}/resourceGroups/${var.resource_group_name}"
-  type      = var.resource_types.recoveryservices_vaults
+  type      = local.vault_resource_type
   body = {
     sku = {
       name = var.sku
@@ -32,12 +32,17 @@ resource "azapi_resource" "this" {
         crossRegionRestore            = var.cross_region_restore_enabled ? "Enabled" : "Disabled"
       }
       securitySettings = {
-        immutabilitySettings = var.immutability != null ? {
-          state = var.immutability
-        } : null
-        softDeleteSettings = {
-          softDeleteState = var.soft_delete_enabled
-        }
+        immutabilitySettings = var.immutability != null ? merge(
+          { state = var.immutability },
+          # The property does not exist before API version 2026-05-01, so the key must be absent, not null.
+          local.immutability_configuration == null ? {} : {
+            configuration = {
+              type           = local.immutability_configuration.type
+              durationInDays = local.immutability_configuration.duration_in_days
+            }
+          }
+        ) : null
+        softDeleteSettings = local.soft_delete_settings
       }
       monitoringSettings = {
         azureMonitorAlertSettings = {
